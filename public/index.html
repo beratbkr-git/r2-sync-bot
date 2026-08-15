@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>R2 Sync Bot</title>
+  <style>
+    :root {
+      --bg: #0f1419; --card: #1a222c; --line: #2a3542; --text: #e7ecf1;
+      --muted: #8b9aab; --ok: #3dd68c; --warn: #f5c14a; --err: #ff6b6b; --info: #7eb6ff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    header { padding: 18px 22px 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    h1 { font-size: 18px; margin: 0; font-weight: 650; }
+    .sub { color: var(--muted); font-size: 13px; }
+    .tabs { padding: 8px 22px 0; display: flex; gap: 8px; }
+    .tab { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 8px 8px 0 0; padding: 8px 14px; cursor: pointer; font-size: 13px; }
+    .tab.on { color: var(--text); background: var(--card); border-bottom-color: var(--card); }
+    .pane { display: none; padding-bottom: 24px; }
+    .pane.on { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 12px 22px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+    .lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+    .num { font-size: 26px; font-weight: 700; margin-top: 4px; }
+    .row { padding: 0 22px 16px; display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
+    .log { height: 380px; overflow: auto; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55; background: #0b0f14; }
+    .log div { padding: 2px 0; border-bottom: 1px solid #151b22; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); } .info { color: var(--info); }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+    .pill.on { color: var(--ok); border-color: #245c40; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+    input { width: 100%; background: #0b0f14; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+    label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+    button.btn { background: #245c40; color: var(--ok); border: 0; border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+    button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+    .form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form .full { grid-column: 1 / -1; }
+    @media (max-width: 900px) { .grid, .row, .form { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>R2 Sync Bot</h1>
+      <div class="sub" id="meta">Disk → Cloudflare R2 · tenant prefix</div>
+    </div>
+    <div><span class="pill" id="dbPill">db</span></div>
+  </header>
+  <div class="tabs">
+    <button class="tab on" data-tab="r2" type="button">Aktarım</button>
+    <button class="tab" data-tab="shops" type="button">Mağazalar</button>
+  </div>
+
+  <div class="pane on" id="pane-r2">
+    <div class="grid">
+      <div class="card"><div class="lbl">Bekleyen</div><div class="num" id="r2Beklemede">—</div></div>
+      <div class="card"><div class="lbl">İşleniyor</div><div class="num" id="r2Isleniyor">—</div></div>
+      <div class="card"><div class="lbl">Hata</div><div class="num" id="r2Hata">—</div></div>
+      <div class="card"><div class="lbl">Tamam</div><div class="num" id="r2Tamam">—</div></div>
+    </div>
+    <div class="row">
+      <div class="card">
+        <div class="lbl">Worker'lar</div>
+        <div id="r2Workers" class="sub" style="margin-top:8px">—</div>
+      </div>
+      <div class="card log" id="r2Log"></div>
+    </div>
+  </div>
+
+  <div class="pane" id="pane-shops">
+    <div class="row" style="grid-template-columns: 1fr;">
+      <div class="card">
+        <div class="lbl">Yeni mağaza</div>
+        <form class="form" id="addForm" style="margin-top:10px">
+          <input name="slug" placeholder="slug (gur_lada)" required>
+          <input name="name" placeholder="ad">
+          <input class="full" name="base_url" placeholder="https://gurotoyedekparca.com" required>
+          <input class="full" name="cron_key" placeholder="R2 cron key">
+          <label class="chk"><input type="checkbox" name="r2_enabled" checked> r2 açık</label>
+          <button class="btn" type="submit">Ekle</button>
+        </form>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr><th>Slug</th><th>URL</th><th>Key</th><th>R2</th><th></th></tr></thead>
+          <tbody id="shopRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  const tabs = document.querySelectorAll('.tab');
+  tabs.forEach((t) => t.addEventListener('click', () => {
+    tabs.forEach((x) => x.classList.remove('on'));
+    t.classList.add('on');
+    document.querySelectorAll('.pane').forEach((p) => p.classList.remove('on'));
+    document.getElementById('pane-' + t.dataset.tab).classList.add('on');
+  }));
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  }
+
+  function appendLog(el, ev) {
+    const div = document.createElement('div');
+    div.className = ev.level || 'info';
+    div.textContent = (ev.ts || '').slice(11, 19) + '  ' + (ev.message || '');
+    el.prepend(div);
+    while (el.children.length > 200) el.removeChild(el.lastChild);
+  }
+
+  async function refresh() {
+    const res = await fetch('/api/state');
+    const data = await res.json();
+    const dbPill = document.getElementById('dbPill');
+    dbPill.textContent = data.db || 'no-db';
+    dbPill.className = 'pill ' + (data.db ? 'on' : '');
+
+    const workers = data.workers || [];
+    const stats = workers.reduce((acc, w) => {
+      const s = w.stats || {};
+      acc.beklemede += Number(s.beklemede) || 0;
+      acc.isleniyor += Number(s.isleniyor) || 0;
+      acc.hata += Number(s.hata) || 0;
+      acc.tamamlandi += Number(s.tamamlandi) || 0;
+      return acc;
+    }, { beklemede: 0, isleniyor: 0, hata: 0, tamamlandi: 0 });
+    document.getElementById('r2Beklemede').textContent = stats.beklemede;
+    document.getElementById('r2Isleniyor').textContent = stats.isleniyor;
+    document.getElementById('r2Hata').textContent = stats.hata;
+    document.getElementById('r2Tamam').textContent = stats.tamamlandi;
+    document.getElementById('r2Workers').innerHTML = workers.length
+      ? workers.map((w) => esc(w.slug) + ' · ' + esc(w.worker) + ' · ' + esc(w.lastMessage || '')).join('<br>')
+      : 'çalışan yok';
+
+    const tb = document.getElementById('shopRows');
+    tb.innerHTML = (data.tenants || []).map((t) =>
+      '<tr><td>' + esc(t.slug) + '</td><td>' + esc(t.base_url) + '</td><td>' + (t.has_key ? 'var' : 'yok')
+      + '</td><td>' + (t.r2_enabled ? 'açık' : 'kapalı') + '</td><td>'
+      + '<button class="ghost" data-toggle="' + t.id + '" data-on="' + (t.r2_enabled ? '0' : '1') + '">'
+      + (t.r2_enabled ? 'durdur' : 'başlat') + '</button> '
+      + '<button class="ghost" data-del="' + t.id + '">sil</button></td></tr>'
+    ).join('');
+  }
+
+  document.getElementById('shopRows').addEventListener('click', async (e) => {
+    const tog = e.target.getAttribute('data-toggle');
+    const del = e.target.getAttribute('data-del');
+    if (tog) {
+      await fetch('/api/tenants/' + tog, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ r2_enabled: e.target.getAttribute('data-on') === '1' }),
+      });
+      refresh();
+    }
+    if (del && confirm('Silinsin mi?')) {
+      await fetch('/api/tenants/' + del, { method: 'DELETE' });
+      refresh();
+    }
+  });
+
+  document.getElementById('addForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    await fetch('/api/tenants', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        slug: fd.get('slug'),
+        name: fd.get('name'),
+        base_url: fd.get('base_url'),
+        cron_key: fd.get('cron_key'),
+        r2_enabled: fd.get('r2_enabled') === 'on',
+      }),
+    });
+    e.target.reset();
+    refresh();
+  });
+
+  const logEl = document.getElementById('r2Log');
+  const es = new EventSource('/events');
+  es.onmessage = (ev) => {
+    try { appendLog(logEl, JSON.parse(ev.data)); } catch (_) {}
+  };
+
+  refresh();
+  setInterval(refresh, 4000);
+})();
+</script>
+</body>
+</html>

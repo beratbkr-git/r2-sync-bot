@@ -1,0 +1,18 @@
+services:
+  r2-sync-bot:
+    build: .
+    ports:
+      - "3001:3000"
+    environment:
+      PORT: "3000"
+      DATABASE_URL: "${DATABASE_URL}"
+      R2_SHOP_BASE_URL: "${R2_SHOP_BASE_URL}"
+      R2_CRON_KEY: "${R2_CRON_KEY}"
+      R2_SHOP_SLUG: "${R2_SHOP_SLUG}"
+      R2_SHOP_NAME: "${R2_SHOP_NAME}"
+    volumes:
+      - bot-data:/data
+    restart: unless-stopped
+
+volumes:
+  bot-data:
